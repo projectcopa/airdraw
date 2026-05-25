@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AirDraw — Draw in the Air</title>
+  <link rel="stylesheet" href="style.css" />
+ 
+  <!-- MediaPipe Hands CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+ 
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+ 
+  <!-- ===== TOP BAR ===== -->
+  <header class="topbar">
+    <div class="logo">
+      <span class="logo-icon">✦</span>
+      <span class="logo-text">AIR<strong>DRAW</strong></span>
+    </div>
+    <div class="status-pill" id="statusPill">
+      <span class="status-dot" id="statusDot"></span>
+      <span id="statusLabel">IDLE</span>
+    </div>
+    <div class="fps-counter" id="fpsCounter">-- FPS</div>
+  </header>
+ 
+  <!-- ===== MAIN LAYOUT ===== -->
+  <main class="app-layout">
+ 
+    <!-- LEFT PANEL: Controls -->
+    <aside class="panel panel-left">
+      <section class="panel-section">
+        <h3 class="panel-title">COLOR</h3>
+        <div class="color-grid" id="colorGrid">
+          <!-- Colors injected by JS -->
+        </div>
+        <label class="custom-color-wrap">
+          <span>Custom</span>
+          <input type="color" id="customColor" value="#00ffcc" />
+        </label>
+      </section>
+ 
+      <section class="panel-section">
+        <h3 class="panel-title">BRUSH SIZE</h3>
+        <div class="slider-row">
+          <input type="range" id="brushSize" min="2" max="40" value="6" class="slider" />
+          <span class="slider-val" id="brushSizeVal">6px</span>
+        </div>
+        <div class="brush-preview-wrap">
+          <canvas id="brushPreview" width="80" height="80"></canvas>
+        </div>
+      </section>
+ 
+      <section class="panel-section">
+        <h3 class="panel-title">OPACITY</h3>
+        <div class="slider-row">
+          <input type="range" id="brushOpacity" min="10" max="100" value="100" class="slider" />
+          <span class="slider-val" id="opacityVal">100%</span>
+        </div>
+      </section>
+ 
+      <section class="panel-section">
+        <h3 class="panel-title">TOOLS</h3>
+        <div class="tool-buttons">
+          <button class="tool-btn active" id="btnDraw" title="Draw mode">✏️ Draw</button>
+          <button class="tool-btn" id="btnErase" title="Eraser mode">🧹 Erase</button>
+          <button class="tool-btn danger" id="btnClear" title="Clear canvas">🗑️ Clear</button>
+        </div>
+      </section>
+ 
+      <section class="panel-section">
+        <h3 class="panel-title">OPTIONS</h3>
+        <label class="toggle-row">
+          <input type="checkbox" id="toggleLandmarks" checked />
+          <span class="toggle-label">Show Landmarks</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="toggleSmooth" checked />
+          <span class="toggle-label">Smooth Lines</span>
+        </label>
+        <label class="toggle-row">
+          <input type="checkbox" id="toggleMirror" checked />
+          <span class="toggle-label">Mirror Camera</span>
+        </label>
+      </section>
+ 
+      <button class="save-btn" id="saveBtn">⬇ Save Drawing</button>
+    </aside>
+ 
+    <!-- CENTER: Camera + Canvas -->
+    <div class="canvas-area">
+      <div class="canvas-wrapper" id="canvasWrapper">
+        <!-- Live webcam feed -->
+        <video id="webcam" autoplay muted playsinline></video>
+        <!-- Landmark overlay -->
+        <canvas id="landmarkCanvas"></canvas>
+        <!-- Drawing canvas (top layer) -->
+        <canvas id="drawingCanvas"></canvas>
+ 
+        <!-- Mode badge -->
+        <div class="mode-badge" id="modeBadge">
+          <span id="modeIcon">✦</span>
+          <span id="modeText">IDLE</span>
+        </div>
+ 
+        <!-- Finger tip cursor -->
+        <div class="finger-cursor" id="fingerCursor"></div>
+      </div>
+ 
+      <!-- Camera start overlay -->
+      <div class="cam-overlay" id="camOverlay">
+        <div class="cam-overlay-inner">
+          <div class="cam-icon">📷</div>
+          <h2>Enable Camera</h2>
+          <p>AirDraw needs your webcam to track hand movements.<br>All data stays on your device — nothing is uploaded.</p>
+          <button class="start-btn" id="startBtn">Start Camera</button>
+          <p class="privacy-note">🔒 Your camera feed is processed locally. No data is sent to any server.</p>
+        </div>
+      </div>
+    </div>
+ 
+    <!-- RIGHT PANEL: Gestures guide -->
+    <aside class="panel panel-right">
+      <section class="panel-section">
+        <h3 class="panel-title">GESTURES</h3>
+        <div class="gesture-list">
+          <div class="gesture-item">
+            <div class="gesture-hand">☝️</div>
+            <div class="gesture-info">
+              <strong>1 Finger</strong>
+              <span>Draw mode</span>
+            </div>
+          </div>
+          <div class="gesture-item">
+            <div class="gesture-hand">✌️</div>
+            <div class="gesture-info">
+              <strong>2 Fingers</strong>
+              <span>Change color</span>
+            </div>
+          </div>
+          <div class="gesture-item">
+            <div class="gesture-hand">🤟</div>
+            <div class="gesture-info">
+              <strong>3 Fingers</strong>
+              <span>Increase brush</span>
+            </div>
+          </div>
+          <div class="gesture-item">
+            <div class="gesture-hand">✊</div>
+            <div class="gesture-info">
+              <strong>Fist</strong>
+              <span>Eraser mode</span>
+            </div>
+          </div>
+          <div class="gesture-item">
+            <div class="gesture-hand">🖐️</div>
+            <div class="gesture-info">
+              <strong>Open hand</strong>
+              <span>Pause drawing</span>
+            </div>
+          </div>
+        </div>
+      </section>
+ 
+      <section class="panel-section">
+        <h3 class="panel-title">STATS</h3>
+        <div class="stat-grid">
+          <div class="stat-item">
+            <span class="stat-val" id="statStrokes">0</span>
+            <span class="stat-lbl">Strokes</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-val" id="statPoints">0</span>
+            <span class="stat-lbl">Points</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-val" id="statHands">0</span>
+            <span class="stat-lbl">Hands</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-val" id="statConfidence">0%</span>
+            <span class="stat-lbl">Confidence</span>
+          </div>
+        </div>
+      </section>
+ 
+      <section class="panel-section">
+        <h3 class="panel-title">LANDMARK MAP</h3>
+        <div class="landmark-legend">
+          <div class="lm-item"><span class="lm-dot lm-wrist"></span> Wrist (0)</div>
+          <div class="lm-item"><span class="lm-dot lm-thumb"></span> Thumb (1–4)</div>
+          <div class="lm-item"><span class="lm-dot lm-index"></span> Index (5–8)</div>
+          <div class="lm-item"><span class="lm-dot lm-middle"></span> Middle (9–12)</div>
+          <div class="lm-item"><span class="lm-dot lm-ring"></span> Ring (13–16)</div>
+          <div class="lm-item"><span class="lm-dot lm-pinky"></span> Pinky (17–20)</div>
+        </div>
+      </section>
+ 
+      <section class="panel-section">
+        <h3 class="panel-title">UNDO</h3>
+        <div class="undo-row">
+          <button class="undo-btn" id="undoBtn">↩ Undo</button>
+          <button class="undo-btn" id="redoBtn">↪ Redo</button>
+        </div>
+      </section>
+    </aside>
+  </main>
+ 
+  <!-- ===== TOAST NOTIFICATION ===== -->
+  <div class="toast" id="toast"></div>
+ 
+  <script src="script.js"></script>
+</body>
+</html>
